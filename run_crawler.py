@@ -88,7 +88,9 @@ for site in sites:
     print(f"\n🚀 Crawling: {site}")
 
     domain = clean_domain(site)
+    sheet_name = f"{domain}_{CRAWL_DATE}"
     print(f"📌 Domain: {domain}")
+    print(f"📌 Sheet Name: {sheet_name}")
 
     # IMPORTANT: unique folder per site
     crawl_folder = os.path.join(CRAWL_ROOT, domain, CRAWL_DATE)
@@ -146,10 +148,10 @@ for site in sites:
     # ---------------------------
 
     try:
-        sheet = spreadsheet.worksheet(domain)
+        sheet = spreadsheet.worksheet(sheet_name)
     except WorksheetNotFound:
         sheet = spreadsheet.add_worksheet(
-            title=domain[:100],
+            title=sheet_name[:100],
             rows="2000",
             cols="50"
         )
@@ -157,6 +159,6 @@ for site in sites:
     sheet.clear()
     sheet.update(values=data, range_name="A1")
 
-    print(f"📊 Uploaded: {domain}")
+    print(f"📊 Uploaded: {sheet_name}")
 
 print("\n🎉 ALL CRAWLS COMPLETED")
