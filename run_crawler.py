@@ -30,24 +30,30 @@ CRAWL_DATE = datetime.today().strftime("%Y-%m-%d")
 def clean_domain(url: str) -> str:
     url = url.strip().lower()
 
-    # If no scheme, add one so urlparse works properly
     if not url.startswith("http"):
         url = "https://" + url
 
     domain = urlparse(url).netloc
-
     domain = domain.replace("www.", "").strip()
 
     return domain or "unknown_site"
 
 
-def find_csv(folder: str):
-    """Find SF export CSV anywhere in folder"""
+def find_csv_files(folder: str):
+    """Find all response code CSVs (4xx + 5xx)"""
+    csv_files = []
+
     for root, _, files in os.walk(folder):
         for f in files:
-            if f.lower().endswith(".csv") and "internal" in f.lower():
-                return os.path.join(root, f)
-    return None
+            f_lower = f.lower()
+
+            if f_lower.endswith(".csv") and (
+                "response_codes_client_error" in f_lower or
+                "response_codes_server_error" in f_lower
+            ):
+                csv_files.append(os.path.join(root, f))
+
+    return csv_files
 
 
 # ---------------------------
@@ -89,12 +95,11 @@ for site in sites:
 
     domain = clean_domain(site)
     sheet_name = f"{domain}_{CRAWL_DATE}"
+
     print(f"📌 Domain: {domain}")
     print(f"📌 Sheet Name: {sheet_name}")
 
-    # IMPORTANT: unique folder per site
     crawl_folder = os.path.join(CRAWL_ROOT, domain, CRAWL_DATE)
-
     os.makedirs(crawl_folder, exist_ok=True)
 
     print(f"📁 Output folder: {crawl_folder}")
@@ -107,7 +112,7 @@ for site in sites:
         SCREAMING_FROG_PATH,
         "--crawl", site,
         "--headless",
-        "--export-tabs", "Internal:All",
+        "--export-tabs", "Response Codes:Client Error (4xx),Response Codes:Server Error (5xx)",
         "--output-folder", crawl_folder,
         "--save-crawl"
     ]
@@ -115,36 +120,49 @@ for site in sites:
     subprocess.run(cmd)
 
     # ---------------------------
-    # WAIT FOR CSV
+    # WAIT FOR CSVs
     # ---------------------------
 
-    print("⏳ Waiting for CSV...")
+    print("⏳ Waiting for CSV files...")
 
-    csv_path = None
+    csv_files = []
     wait = 0
 
     while wait < 900:
-        csv_path = find_csv(crawl_folder)
-        if csv_path:
+        csv_files = find_csv_files(crawl_folder)
+        if csv_files:
             break
         time.sleep(5)
         wait += 5
 
-    if not csv_path:
-        print(f"❌ No CSV for {site}")
+    if not csv_files:
+        print(f"❌ No CSV files found for {site}")
         continue
 
-    print(f"📄 CSV found: {csv_path}")
+    print(f"📄 Found {len(csv_files)} CSV file(s)")
 
     # ---------------------------
-    # LOAD DATA
+    # LOAD + COMBINE DATA
     # ---------------------------
 
-    df = pd.read_csv(csv_path).fillna("")
+    dfs = []
+
+    for file in csv_files:
+        print(f"📄 Loading: {file}")
+        dfs.append(pd.read_csv(file).fillna(""))
+
+    df = pd.concat(dfs, ignore_index=True)
+
+    print(f"⚠️ Total errors found: {len(df)}")
+
+    # Optional: sort by status code
+    if "Status Code" in df.columns:
+        df = df.sort_values(by="Status Code")
+
     data = [df.columns.tolist()] + df.astype(str).values.tolist()
 
     # ---------------------------
-    # GOOGLE SHEETS (FIXED)
+    # GOOGLE SHEETS
     # ---------------------------
 
     try:
@@ -160,5 +178,6 @@ for site in sites:
     sheet.update(values=data, range_name="A1")
 
     print(f"📊 Uploaded: {sheet_name}")
+
 
 print("\n🎉 ALL CRAWLS COMPLETED")

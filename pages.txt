@@ -1,0 +1,2 @@
+bluebadge,contact,https://www.bluebadgemobilityinsurance.co.uk/contact
+bluebadge,homepage,https://www.bluebadgemobilityinsurance.co.uk
