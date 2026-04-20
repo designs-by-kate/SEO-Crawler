@@ -1,2 +1,4 @@
 service-account.json
 crawls
+config.py
+test.py
